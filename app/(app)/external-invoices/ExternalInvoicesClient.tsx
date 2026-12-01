@@ -2,6 +2,7 @@
 
 import { useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
+import { useRefreshData } from '@/lib/useRefreshData';
 import { createClient } from '@/lib/supabase/client';
 import { fmt } from '@/lib/utils';
 import {
@@ -61,6 +62,7 @@ const emptyForm = (): ExternalInvoice => ({
 
 export default function ExternalInvoicesClient({ initialInvoices, products = [], orders = [], invoiceStatus = [] }: Props) {
   const router = useRouter();
+  const refreshData = useRefreshData(); // xóa cache React Query + router.refresh()
   const supabase = createClient();
 
   const [invoices, setInvoices] = useState<ExternalInvoice[]>(initialInvoices);
@@ -275,7 +277,7 @@ export default function ExternalInvoicesClient({ initialInvoices, products = [],
 
       setMsg({ type: 'ok', text: editingId ? 'Đã cập nhật.' : 'Đã thêm hóa đơn ngoài.' });
       resetForm();
-      router.refresh();
+      refreshData();
     } catch (e: any) {
       setMsg({ type: 'err', text: `Lỗi khi lưu: ${e?.message || 'không xác định'}` });
     } finally {
@@ -317,7 +319,7 @@ export default function ExternalInvoicesClient({ initialInvoices, products = [],
       if (error) throw error;
       setInvoices(prev => prev.filter(i => i.id !== id));
       if (editingId === id) resetForm();
-      router.refresh();
+      refreshData();
     } catch (e: any) {
       setMsg({ type: 'err', text: `Lỗi khi xóa: ${e?.message || 'không xác định'}` });
     }
