@@ -64,24 +64,26 @@ export function useInvoicesData(fullHistory = false) {
     queryFn: async () => {
       const supabase = createClient();
 
-      let ordersQuery = supabase
-        .from('orders')
-        .select('*')
-        .order('date_order', { ascending: false })
-        .limit(20000);
-      if (since) ordersQuery = ordersQuery.gte('date_order', since);
-
+      // LƯU Ý: Supabase (PostgREST) chỉ trả TỐI ĐA 1000 dòng mỗi request, kể cả khi
+      // gọi .limit(20000). Trước đây các bảng dưới đây select('*') thẳng → khi bảng
+      // vượt 1000 dòng, những dòng mới import nằm ngoài 1000 dòng đầu sẽ "biến mất"
+      // sau khi refresh. Dùng fetchAll để phân trang lấy đủ.
       const [orders, misa, invStatus, extInv] = await Promise.all([
-        ordersQuery,
-        supabase.from('misa_orders').select('*'),
-        supabase.from('invoice_status').select('*'),
-        supabase.from('external_invoices').select('order_id'),
+        fetchAll(supabase as any, 'orders', {
+          orderBy: 'date_order',
+          ascending: false,
+          sinceColumn: since ? 'date_order' : undefined,
+          sinceDate: since,
+        }),
+        fetchAll(supabase as any, 'misa_orders', { orderBy: null }),
+        fetchAll(supabase as any, 'invoice_status', { orderBy: null }),
+        fetchAll(supabase as any, 'external_invoices', { select: 'order_id', orderBy: null }),
       ]);
       return {
-        orders: orders.data || [],
-        misa: misa.data || [],
-        invStatus: invStatus.data || [],
-        external: extInv.data || [],
+        orders: orders as any[],
+        misa: misa as any[],
+        invStatus: invStatus as any[],
+        external: extInv as any[],
       };
     },
   });

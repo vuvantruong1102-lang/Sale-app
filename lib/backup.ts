@@ -39,19 +39,20 @@ async function loadBackupData() {
   });
 
   // Các bảng liên quan tới hóa đơn.
+  // Dùng fetchAll cho mọi bảng: select('*') thẳng chỉ lấy được tối đa 1000 dòng.
   const [invoices, invoiceStatus, misaOrders, externalInvoices] = await Promise.all([
-    supabase.from('invoices').select('*'),
-    supabase.from('invoice_status').select('*'),
-    supabase.from('misa_orders').select('*'),
-    supabase.from('external_invoices').select('*'),
+    fetchAll(supabase as any, 'invoices', { orderBy: null }),
+    fetchAll(supabase as any, 'invoice_status', { orderBy: null }),
+    fetchAll(supabase as any, 'misa_orders', { orderBy: null }),
+    fetchAll(supabase as any, 'external_invoices', { orderBy: null }),
   ]);
 
   return {
     orders,
-    invoices: invoices.data || [],
-    invoice_status: invoiceStatus.data || [],
-    misa_orders: misaOrders.data || [],
-    external_invoices: externalInvoices.data || [],
+    invoices,
+    invoice_status: invoiceStatus,
+    misa_orders: misaOrders,
+    external_invoices: externalInvoices,
   };
 }
 
