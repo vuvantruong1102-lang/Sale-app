@@ -6,7 +6,11 @@ import ReturnsClient from './ReturnsClient';
 
 export default function ReturnsPage() {
   const [fullHistory, setFullHistory] = useState(false);
-  const { data, isLoading, isFetching, isError, error } = useReturnsData(fullHistory);
+  const { data, isLoading, isFetching, isStale, isError, error, dataUpdatedAt } = useReturnsData(fullHistory);
+  // Cache đã cũ (vd vừa import ở panel khác) và đang tải lại → hiện "Đang tải" thay vì
+  // dữ liệu cũ. Client component giữ dữ liệu bằng useState(initial...) nên nếu render
+  // dữ liệu cũ trước, nó sẽ KHÔNG tự cập nhật khi dữ liệu mới về.
+  const showLoading = isLoading || (isFetching && isStale);
 
   return (
     <div>
@@ -25,7 +29,7 @@ export default function ReturnsPage() {
         {isFetching && <span className="text-gray-400">đang tải…</span>}
       </div>
 
-      {isLoading ? (
+      {showLoading ? (
         <div className="p-6 text-sm text-gray-500">Đang tải dữ liệu…</div>
       ) : isError ? (
         <div className="p-6 text-sm text-red-600">
@@ -33,6 +37,7 @@ export default function ReturnsPage() {
         </div>
       ) : (
         <ReturnsClient
+          key={dataUpdatedAt}
           initialOrders={data!.orders}
           initialReturns={data!.returns}
           reconciliation={data!.reconciliation}

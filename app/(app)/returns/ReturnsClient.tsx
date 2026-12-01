@@ -2,6 +2,8 @@
 
 import { useState, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
+import { useRefreshData, useMarkDataStale } from '@/lib/useRefreshData';
+import { fetchAll } from '@/lib/fetchAll';
 import { createClient } from '@/lib/supabase/client';
 import { fmt, fmtDate, norm, shortStatus, tagClass, parseDate, oidKey } from '@/lib/utils';
 import { Order, Return } from '@/lib/types';
@@ -70,6 +72,8 @@ const DEFAULT_COLS: ColDef[] = [
 
 export default function ReturnsClient({ initialOrders, initialReturns, reconciliation, initialInvStatus }: Props) {
   const router = useRouter();
+  const refreshData = useRefreshData(); // xóa cache React Query + router.refresh()
+  const markStale = useMarkDataStale();   // dùng sau các thao tác sửa nhỏ
   const supabase = createClient();
   const [orders] = useState<Order[]>(initialOrders);
   const [returns, setReturns] = useState<Return[]>(initialReturns);
@@ -290,6 +294,7 @@ export default function ReturnsClient({ initialOrders, initialReturns, reconcili
         .eq('order_id', orderId);
       if (error) { window.alert('Lỗi: ' + error.message); return; }
       setReturns(prev => prev.map(r => r.order_id === orderId ? { ...r, shop_received: newVal } : r));
+      markStale();
     } else {
       const { data, error } = await supabase
         .from('returns')
@@ -297,6 +302,7 @@ export default function ReturnsClient({ initialOrders, initialReturns, reconcili
         .select().single();
       if (error) { window.alert('Lỗi: ' + error.message); return; }
       if (data) setReturns(prev => [...prev, data as Return]);
+      markStale();
     }
   };
 
@@ -312,6 +318,7 @@ export default function ReturnsClient({ initialOrders, initialReturns, reconcili
         .eq('order_id', orderId);
       if (error) { window.alert('Lỗi: ' + error.message); return; }
       setReturns(prev => prev.map(r => r.order_id === orderId ? { ...r, goods_condition: newCondition } : r));
+      markStale();
     } else {
       const { data, error } = await supabase
         .from('returns')
@@ -319,6 +326,7 @@ export default function ReturnsClient({ initialOrders, initialReturns, reconcili
         .select().single();
       if (error) { window.alert('Lỗi: ' + error.message); return; }
       if (data) setReturns(prev => [...prev, data as Return]);
+      markStale();
     }
   };
 
@@ -415,15 +423,16 @@ export default function ReturnsClient({ initialOrders, initialReturns, reconcili
       }
 
       // Tải lại invoice_status
-      const { data: fresh } = await supabase.from('invoice_status').select('*');
-      setInvStatus((fresh as InvStatus[]) || []);
+      // fetchAll: select('*') thẳng chỉ trả tối đa 1000 dòng
+      const fresh = await fetchAll(supabase as any, 'invoice_status', { orderBy: null });
+      setInvStatus(fresh as InvStatus[]);
       let msg = `Đã xử lý ${toUpsert.length} đơn từ file (${newlyFilled.length} đơn được điền số HĐ mới).`;
       if (unmatched.length > 0) {
         const sample = unmatched.slice(0, 5).join(', ');
         msg += ` ⚠ ${unmatched.length} đơn trong file chưa có trong bảng đơn hàng (cần import đơn trước): ${sample}${unmatched.length > 5 ? '…' : ''}`;
       }
       setAlert({ type: 'ok', text: msg });
-      router.refresh();
+      refreshData();
     } catch (err: any) {
       setAlert({ type: 'err', text: `Lỗi import: ${err?.message || 'không xác định'}` });
     } finally {
@@ -444,6 +453,7 @@ export default function ReturnsClient({ initialOrders, initialReturns, reconcili
         .eq('order_id', orderId);
       if (error) { window.alert('Lỗi: ' + error.message); return; }
       setInvStatus(prev => prev.map(r => r.order_id === orderId ? { ...r, adjustment_invoice_no: newVal } : r));
+      markStale();
     } else {
       const { data, error } = await supabase
         .from('invoice_status')
@@ -451,6 +461,7 @@ export default function ReturnsClient({ initialOrders, initialReturns, reconcili
         .select().single();
       if (error) { window.alert('Lỗi: ' + error.message); return; }
       if (data) setInvStatus(prev => [...prev, data as InvStatus]);
+      markStale();
     }
   };
 
