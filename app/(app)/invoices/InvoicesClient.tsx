@@ -2,6 +2,7 @@
 
 import { useState, useMemo, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { useRefreshData } from '@/lib/useRefreshData';
 import * as XLSX from 'xlsx';
 import { Order } from '@/lib/types';
 import { createClient } from '@/lib/supabase/client';
@@ -66,6 +67,7 @@ type Props = {
 
 export default function InvoicesClient({ initialOrders, initialMisa, initialInvStatus, initialExternal = [] }: Props) {
   const router = useRouter();
+  const refreshData = useRefreshData(); // xóa cache React Query + router.refresh()
   const supabase = createClient();
   const [orders] = useState<Order[]>(initialOrders);
   const [misa, setMisa] = useState<MisaOrder[]>(initialMisa);
@@ -669,7 +671,7 @@ export default function InvoicesClient({ initialOrders, initialMisa, initialInvS
 
       const fresh = await fetchAll(supabase as any, 'misa_orders', { orderBy: null });
       setMisa(fresh);
-      router.refresh();
+      refreshData();
     } catch (err: any) {
       setAlert({ type: 'error', text: 'Lỗi: ' + (err.message || err) });
     } finally {
@@ -871,7 +873,7 @@ export default function InvoicesClient({ initialOrders, initialMisa, initialInvS
 
       const fresh = await fetchAll(supabase as any, 'invoice_status', { orderBy: null });
       setInvStatus(fresh);
-      router.refresh();
+      refreshData();
     } catch (err: any) {
       setAlert({ type: 'error', text: 'Lỗi: ' + (err.message || err) });
     } finally {
