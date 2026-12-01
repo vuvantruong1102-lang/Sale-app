@@ -2,6 +2,7 @@
 
 import { useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
+import { useRefreshData } from '@/lib/useRefreshData';
 import { Product } from '@/lib/types';
 import { createClient } from '@/lib/supabase/client';
 import { fmt, fmtN, norm } from '@/lib/utils';
@@ -15,6 +16,7 @@ type Props = {
 
 export default function InventoryClient({ initialProducts, orders }: Props) {
   const router = useRouter();
+  const refreshData = useRefreshData(); // xóa cache React Query + router.refresh()
   const supabase = createClient();
   const [products, setProducts] = useState<Product[]>(initialProducts);
   const [search, setSearch] = useState('');
@@ -73,7 +75,7 @@ export default function InventoryClient({ initialProducts, orders }: Props) {
     const { data } = await supabase.from('products').select('*').order('sku');
     setProducts(data || []);
     closeModal();
-    router.refresh();
+    refreshData();
   };
 
   const handleExport = () => {
