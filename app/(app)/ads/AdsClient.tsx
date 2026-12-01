@@ -2,6 +2,7 @@
 
 import { useState, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
+import { useRefreshData } from '@/lib/useRefreshData';
 import * as XLSX from 'xlsx';
 import { Ad } from '@/lib/types';
 import { createClient } from '@/lib/supabase/client';
@@ -10,6 +11,7 @@ import { Upload, Search } from 'lucide-react';
 
 export default function AdsClient({ initialAds }: { initialAds: Ad[] }) {
   const router = useRouter();
+  const refreshData = useRefreshData(); // xóa cache React Query + router.refresh()
   const supabase = createClient();
   const [ads, setAds] = useState<Ad[]>(initialAds);
   const [range, setRange] = useState('30days');
@@ -97,7 +99,7 @@ export default function AdsClient({ initialAds }: { initialAds: Ad[] }) {
       setAlert({ type: 'success', text: `✓ Đã import ${payload.length} dòng QC` });
       const { data } = await supabase.from('ads').select('*').order('date', { ascending: false });
       setAds(data || []);
-      router.refresh();
+      refreshData();
     } catch (err: any) {
       setAlert({ type: 'error', text: 'Lỗi: ' + (err.message || err) });
     } finally {
