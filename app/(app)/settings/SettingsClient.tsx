@@ -2,12 +2,14 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useRefreshData } from '@/lib/useRefreshData';
 import { createClient } from '@/lib/supabase/client';
 import { Settings } from '@/lib/types';
 import { AlertTriangle } from 'lucide-react';
 
 export default function SettingsClient({ initialSettings }: { initialSettings: Settings }) {
   const router = useRouter();
+  const refreshData = useRefreshData(); // xóa cache React Query + router.refresh()
   const supabase = createClient();
   const [revRule, setRevRule] = useState(initialSettings.rev_rule || 'shipping');
   const [saving, setSaving] = useState(false);
@@ -22,7 +24,7 @@ export default function SettingsClient({ initialSettings }: { initialSettings: S
       .upsert({ user_id: user.id, rev_rule: rule, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
     if (!error) setMsg('✓ Đã lưu');
     setSaving(false);
-    router.refresh();
+    refreshData();
     setTimeout(() => setMsg(''), 3000);
   };
 
@@ -39,7 +41,7 @@ export default function SettingsClient({ initialSettings }: { initialSettings: S
       supabase.from('invoices').delete().eq('user_id', user.id),
     ]);
     alert('✓ Đã xóa tất cả dữ liệu');
-    router.refresh();
+    refreshData();
   };
 
   return (
