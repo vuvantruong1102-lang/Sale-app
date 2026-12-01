@@ -6,7 +6,11 @@ import OrdersClient from './OrdersClient';
 
 export default function OrdersPage() {
   const [fullHistory, setFullHistory] = useState(false);
-  const { data, isLoading, isFetching, isError, error } = useOrdersData(fullHistory);
+  const { data, isLoading, isFetching, isStale, isError, error, dataUpdatedAt } = useOrdersData(fullHistory);
+  // Cache đã cũ (vd vừa import ở panel khác) và đang tải lại → hiện "Đang tải" thay vì
+  // dữ liệu cũ. Client component giữ dữ liệu bằng useState(initial...) nên nếu render
+  // dữ liệu cũ trước, nó sẽ KHÔNG tự cập nhật khi dữ liệu mới về.
+  const showLoading = isLoading || (isFetching && isStale);
 
   return (
     <div>
@@ -25,7 +29,7 @@ export default function OrdersPage() {
         {isFetching && <span className="text-gray-400">đang tải…</span>}
       </div>
 
-      {isLoading ? (
+      {showLoading ? (
         <div className="p-6 text-sm text-gray-500">Đang tải dữ liệu đơn hàng…</div>
       ) : isError ? (
         <div className="p-6 text-sm text-red-600">
@@ -33,6 +37,7 @@ export default function OrdersPage() {
         </div>
       ) : (
         <OrdersClient
+          key={dataUpdatedAt}
           initialOrders={data!.orders}
           products={data!.products}
           reconciliation={data!.reconciliation as any}

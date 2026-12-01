@@ -2,6 +2,7 @@
 
 import { useState, useMemo, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { useRefreshData } from '@/lib/useRefreshData';
 import * as XLSX from 'xlsx';
 import { Order } from '@/lib/types';
 import { createClient } from '@/lib/supabase/client';
@@ -53,6 +54,7 @@ type Props = {
 
 export default function OrdersClient({ initialOrders, products, reconciliation: initialRecon }: Props) {
   const router = useRouter();
+  const refreshData = useRefreshData(); // xóa cache React Query + router.refresh()
   const supabase = createClient();
   const [orders, setOrders] = useState<Order[]>(initialOrders);
   const [reconciliation, setReconciliation] = useState(initialRecon);
@@ -487,7 +489,7 @@ export default function OrdersClient({ initialOrders, products, reconciliation: 
       // Reload reconciliation
       const fresh = await fetchAll(supabase as any, 'reconciliation', { orderBy: null });
       setReconciliation(fresh);
-      router.refresh();
+      refreshData();
     } catch (err: any) {
       setAlert({ type: 'error', text: 'Lỗi: ' + (err.message || err) });
     } finally {
@@ -715,7 +717,7 @@ export default function OrdersClient({ initialOrders, products, reconciliation: 
 
       const fresh = await fetchAll(supabase as any, 'orders', { orderBy: 'date_order', ascending: false });
       setOrders(fresh);
-      router.refresh();
+      refreshData();
     } catch (err: any) {
       setAlert({ type: 'error', text: 'Lỗi: ' + (err.message || err) });
     } finally {
@@ -935,7 +937,7 @@ export default function OrdersClient({ initialOrders, products, reconciliation: 
       ]);
       setOrders(freshOrders);
       setReconciliation(freshRecon);
-      router.refresh();
+      refreshData();
     } catch (err: any) {
       setAlert({ type: 'error', text: 'Lỗi: ' + (err.message || err) });
     } finally {
@@ -1160,7 +1162,7 @@ export default function OrdersClient({ initialOrders, products, reconciliation: 
 
       const fresh = await fetchAll(supabase as any, 'orders', { orderBy: 'date_order', ascending: false });
       setOrders(fresh);
-      router.refresh();
+      refreshData();
     } catch (err: any) {
       setAlert({ type: 'error', text: 'Lỗi: ' + (err.message || err) });
     } finally {
