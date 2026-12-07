@@ -51,6 +51,7 @@ const DEFAULT_COLS: ColDef[] = [
   { key: 'price',               width: 100, minWidth: 80 },
   { key: 'orderValue',          width: 110, minWidth: 80 },
   { key: 'invoiceValue',        width: 120, minWidth: 90 },
+  { key: 'dateComplete',        width: 140, minWidth: 100 },
   { key: 'exportStatus',        width: 140, minWidth: 110 },
   { key: 'releaseStatus',       width: 140, minWidth: 110 },
   { key: 'invoiceNo',           width: 130, minWidth: 100 },
@@ -476,6 +477,7 @@ export default function InvoicesClient({ initialOrders, initialMisa, initialInvS
         if (!matchNum('price', r.price)) return false;
         if (!matchNum('orderValue', r.orderValue)) return false;
         if (!matchDate('dateShip', r.dateShip)) return false;
+        if (!matchDate('dateComplete', r.o.date_complete)) return false;
         if (!matchNum('invoiceValue', r.invoiceValue || 0)) return false;
         if (!matchList('exportStatus', r.statusFinal.text)) return false;
         if (!matchText('invoiceNo', r.invoiceNo)) return false;
@@ -896,6 +898,7 @@ export default function InvoicesClient({ initialOrders, initialMisa, initialInvS
       'Giá bán': r.price,
       'Giá trị ĐH': r.orderValue,
       'Giá trị xuất HĐ': r.invoiceValue ?? '',
+      'Ngày giao hàng thành công': r.o.date_complete ? fmtDate(r.o.date_complete) : '',
       'Trạng thái xuất HĐ': r.statusFinal.text,
       'TT phát hành HĐ': r.releaseStatusText || '',
       'Số HĐ': r.invoiceNo || '',
@@ -1087,6 +1090,9 @@ export default function InvoicesClient({ initialOrders, initialMisa, initialInvS
             <ColHeader label="Giá trị xuất HĐ" colKey="invoiceValue" width={colW('invoiceValue')} onResize={w => setWidth('invoiceValue', w)} align="right"
               filterable filterType="number"
               filters={colFilters} setFilters={setColFilters} open={openFilter} setOpen={setOpenFilter} onPageChange={() => setPage(1)} />
+            <ColHeader label="Ngày giao hàng thành công" colKey="dateComplete" width={colW('dateComplete')} onResize={w => setWidth('dateComplete', w)}
+              filterable filterType="date"
+              filters={colFilters} setFilters={setColFilters} open={openFilter} setOpen={setOpenFilter} onPageChange={() => setPage(1)} />
             <ColHeader label="Trạng thái xuất HĐ" colKey="exportStatus" width={colW('exportStatus')} onResize={w => setWidth('exportStatus', w)}
               filterable filterType="list" filterValues={Array.from(uniqueValues.exportStatuses)}
               filters={colFilters} setFilters={setColFilters} open={openFilter} setOpen={setOpenFilter} onPageChange={() => setPage(1)} />
@@ -1103,7 +1109,7 @@ export default function InvoicesClient({ initialOrders, initialMisa, initialInvS
           </tr></thead>
           <tbody>
             {pageRows.length === 0 && (
-              <tr><td colSpan={16} className="text-center text-gray-400 py-12">
+              <tr><td colSpan={17} className="text-center text-gray-400 py-12">
                 Không có dữ liệu
               </td></tr>
             )}
@@ -1128,6 +1134,7 @@ export default function InvoicesClient({ initialOrders, initialMisa, initialInvS
                       ? <span className={`font-medium ${Math.abs(r.invoiceValue - r.orderValue) > 0.5 ? 'text-red-600' : ''}`}>{fmt(r.invoiceValue)}</span>
                       : <span className="text-gray-300">—</span>}
                   </td>
+                  <td className="text-xs">{o.date_complete ? fmtDate(o.date_complete) : <span className="text-gray-300">—</span>}</td>
                   <td>
                     {r.misaRec
                       ? <span className={`tag ${tagClass(r.statusFinal.color)}`}>{r.statusFinal.text}</span>
