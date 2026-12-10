@@ -91,18 +91,9 @@ export default function InvoicesClient({ initialOrders, initialMisa, initialInvS
   // Đơn nào phần mềm sàn đã cập nhật ngày gửi sẽ tự được dọn khỏi danh sách.
   const [manualShipText, setManualShipText] = useState('');
 
-  // Chuyển text ô nhập -> mảng mã đơn (đã chuẩn hóa, loại trùng)
-  const parseManualTokens = (text: string): string[] => {
-    const seen = new Set<string>();
-    const out: string[] = [];
-    text.split(/[\s,;\n\r\t]+/).map(x => x.trim()).filter(Boolean).forEach(x => {
-      const k = oidKey(x);
-      if (k && !seen.has(k)) { seen.add(k); out.push(x.replace(/\s/g, '')); }
-    });
-    return out;
-  };
-
-  // Nạp danh sách từ DB khi mở trang
+  // Nạp danh sách từ DB khi mở trang.
+  // Ô nhập tay "Đã gửi hàng (PM chưa cập nhật)" đã được gỡ khỏi giao diện, nhưng dữ liệu
+  // đã lưu trước đó (bảng manual_shipped) vẫn được áp dụng để giữ nguyên logic trạng thái đơn.
   useEffect(() => {
     (async () => {
       try {
@@ -116,28 +107,6 @@ export default function InvoicesClient({ initialOrders, initialMisa, initialInvS
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  // Ghi danh sách lên DB (debounce nhẹ để tránh ghi mỗi ký tự)
-  const saveManualToDb = async (text: string) => {
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-      const ids = parseManualTokens(text);
-      await supabase
-        .from('manual_shipped')
-        .upsert(
-          { user_id: user.id, order_ids: ids, updated_at: new Date().toISOString() },
-          { onConflict: 'user_id' }
-        );
-    } catch { /* ignore */ }
-  };
-
-  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const updateManualShip = (text: string) => {
-    setManualShipText(text);
-    if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => saveManualToDb(text), 600);
-  };
 
   // Set các mã đơn đã nhập tay (chuẩn hóa bằng oidKey để khớp nhất quán toàn app)
   const manualShippedIds = useMemo(() => {
@@ -363,6 +332,13 @@ export default function InvoicesClient({ initialOrders, initialMisa, initialInvS
         warnings.push('Giá trị 2 file MISA khác nhau');
       }
 
+      // ============ HÓA ĐƠN CẦN PHÁT HÀNH ============
+      // Đơn đã giao + đã xuất hóa đơn + TT phát hành = "Chưa phát hành" → cần phát hành HĐ
+      const needRelease = isDelivered && !isCancelled && daXuatHD && hdChuaPhatHanh;
+      if (needRelease) {
+        warnings.push('Cần phát hành');
+      }
+
       rows.push({
         o: main,
         lines,
@@ -386,6 +362,8 @@ export default function InvoicesClient({ initialOrders, initialMisa, initialInvS
         // Đơn "Đã giao" nhưng chưa xuất HĐ (dùng cho ô tổng hợp đầu trang)
         notInvoiced: isDelivered && !daXuatHD,
         notInvoicedReason: isNA ? 'Chưa có trên MISA' : 'Chưa xuất HĐ',
+        // Đơn đã giao + đã xuất HĐ + chưa phát hành (dùng cho ô "Hóa đơn cần phát hành")
+        needRelease,
       });
     });
     return rows;
@@ -508,6 +486,28 @@ export default function InvoicesClient({ initialOrders, initialMisa, initialInvS
       await navigator.clipboard.writeText(text);
       setCopiedNotInvoiced(true);
       setTimeout(() => setCopiedNotInvoiced(false), 1500);
+    } catch { /* ignore */ }
+  };
+
+  // ===== Ô tổng hợp: Hóa đơn cần phát hành =====
+  // Đơn "Đã giao" + đã xuất HĐ + TT phát hành "Chưa phát hành" — đơn cũ nhất lên đầu
+  const needReleaseRows = useMemo(() => {
+    return rowsWithCalc
+      .filter(r => r.needRelease)
+      .sort((a, b) => {
+        const ta = a.o.date_order ? new Date(a.o.date_order).getTime() : 0;
+        const tb = b.o.date_order ? new Date(b.o.date_order).getTime() : 0;
+        return ta - tb;
+      });
+  }, [rowsWithCalc]);
+
+  const [copiedNeedRelease, setCopiedNeedRelease] = useState(false);
+  const copyNeedReleaseIds = async () => {
+    const text = needReleaseRows.map(r => r.o.order_id).join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedNeedRelease(true);
+      setTimeout(() => setCopiedNeedRelease(false), 1500);
     } catch { /* ignore */ }
   };
 
@@ -971,27 +971,10 @@ export default function InvoicesClient({ initialOrders, initialMisa, initialInvS
         }`}>{alert.text}</div>
       )}
 
-      {/* Ô nhập tay: đơn đã gửi hàng nhưng phần mềm chưa cập nhật (nhập hằng ngày, tự xóa sang ngày mới) */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
-        <div className="card text-left">
-          <div className="text-xs text-gray-500 uppercase tracking-wider flex items-center justify-between">
-            <span>Đã gửi hàng (PM chưa cập nhật)</span>
-            {manualShippedIds.size > 0 && (
-              <span className="text-brand-600 font-semibold normal-case">{manualShippedIds.size} đơn</span>
-            )}
-          </div>
-          <textarea
-            className="input mt-2 w-full text-xs font-mono"
-            rows={3}
-            placeholder="Dán mã đơn, cách nhau bởi dấu phẩy, dấu cách hoặc xuống dòng. Lưu trên tài khoản (đồng bộ mọi thiết bị). Đơn nào phần mềm sàn đã cập nhật ngày gửi sẽ tự được bỏ khỏi danh sách."
-            value={manualShipText}
-            onChange={e => { updateManualShip(e.target.value); setPage(1); }}
-            onBlur={e => { if (saveTimer.current) clearTimeout(saveTimer.current); saveManualToDb(e.target.value); }}
-          />
-        </div>
-
+      {/* Ô tổng hợp đầu trang */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-5">
         {/* Ô tổng hợp: đơn "Đã giao" nhưng chưa xuất HĐ */}
-        <div className="card text-left col-span-2 md:col-span-3">
+        <div className="card text-left">
           <div className="text-xs text-gray-500 uppercase tracking-wider flex items-center justify-between gap-2">
             <span className="flex items-center gap-1.5">
               <AlertTriangle size={13} className={notInvoicedRows.length > 0 ? 'text-red-500' : 'text-gray-400'} />
@@ -1042,6 +1025,62 @@ export default function InvoicesClient({ initialOrders, initialMisa, initialInvS
                           {r.notInvoicedReason}
                         </span>
                       </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        {/* Ô tổng hợp: Hóa đơn cần phát hành (đã giao + đã xuất HĐ + chưa phát hành) */}
+        <div className="card text-left">
+          <div className="text-xs text-gray-500 uppercase tracking-wider flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5">
+              <AlertTriangle size={13} className={needReleaseRows.length > 0 ? 'text-amber-500' : 'text-gray-400'} />
+              Hóa đơn cần phát hành
+              <span className={`font-semibold normal-case ${needReleaseRows.length > 0 ? 'text-amber-600' : 'text-green-600'}`}>
+                {needReleaseRows.length} đơn
+              </span>
+            </span>
+            {needReleaseRows.length > 0 && (
+              <button className="btn btn-secondary btn-sm normal-case" onClick={copyNeedReleaseIds}>
+                {copiedNeedRelease ? <Check size={13} /> : <Copy size={13} />}
+                {copiedNeedRelease ? 'Đã copy' : 'Copy mã đơn'}
+              </button>
+            )}
+          </div>
+
+          {needReleaseRows.length === 0 ? (
+            <div className="mt-3 text-sm text-green-700">Không có hóa đơn nào cần phát hành.</div>
+          ) : (
+            <div className="mt-2 max-h-48 overflow-y-auto border border-gray-100 rounded">
+              <table className="w-full text-xs">
+                <thead className="bg-gray-50 sticky top-0">
+                  <tr className="text-gray-500 text-left">
+                    <th className="px-2 py-1.5 font-medium">Sàn</th>
+                    <th className="px-2 py-1.5 font-medium">Mã đơn</th>
+                    <th className="px-2 py-1.5 font-medium">Ngày đặt</th>
+                    <th className="px-2 py-1.5 font-medium">Số HĐ</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {needReleaseRows.map(r => (
+                    <tr key={r.o.unique_key} className="border-t border-gray-100 hover:bg-gray-50">
+                      <td className="px-2 py-1">
+                        <span className={`tag ${tagClass(r.o.platform)}`}>{r.o.platform === 'shopee' ? 'Shopee' : 'TikTok'}</span>
+                      </td>
+                      <td className="px-2 py-1 font-mono">
+                        <button
+                          className="hover:underline text-brand-600"
+                          title="Lọc bảng theo mã đơn này"
+                          onClick={() => { setSearch(r.o.order_id); setPage(1); }}
+                        >
+                          {r.o.order_id}
+                        </button>
+                      </td>
+                      <td className="px-2 py-1">{fmtDate(r.o.date_order)}</td>
+                      <td className="px-2 py-1 font-mono">{r.invoiceNo || '—'}</td>
                     </tr>
                   ))}
                 </tbody>
